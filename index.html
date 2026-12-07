@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>War Thunder RP Grind Calculator</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #10140f;
+      --panel: #1a2118;
+      --panel-edge: #2c3828;
+      --ink: #e7efe2;
+      --muted: #9aab94;
+      --field: #0d120c;
+      --field-edge: #3a4a36;
+      --accent: #d6a24a;
+      --accent-ink: #1a1408;
+      --good: #8fce7a;
+      --warn: #e3b15a;
+      --danger: #e07a6a;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background:
+        radial-gradient(1200px 500px at 50% -10%, #24301f 0%, transparent 55%),
+        var(--bg);
+      color: var(--ink);
+    }
+
+    main {
+      width: min(720px, calc(100% - 32px));
+      margin: 48px auto 64px;
+    }
+
+    header h1 {
+      margin: 0 0 8px;
+      font-size: 1.75rem;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+
+    header p {
+      margin: 0 0 28px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    form, .results {
+      background: var(--panel);
+      border: 1px solid var(--panel-edge);
+      border-radius: 16px;
+    }
+
+    form {
+      padding: 20px;
+      display: grid;
+      gap: 16px;
+    }
+
+    label {
+      display: grid;
+      gap: 6px;
+      font-size: 0.92rem;
+    }
+
+    label span { color: var(--muted); }
+
+    input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--field-edge);
+      background: var(--field);
+      color: var(--ink);
+      font: inherit;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .hint {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .results {
+      margin-top: 16px;
+      padding: 8px 20px 20px;
+    }
+
+    .stat {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 16px;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--panel-edge);
+    }
+
+    .stat:last-of-type { border-bottom: 0; }
+
+    .stat dt {
+      margin: 0;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .stat dd {
+      margin: 0;
+      font-size: 1.55rem;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.03em;
+    }
+
+    .stat.primary dd { color: var(--accent); }
+
+    .note {
+      margin: 4px 0 0;
+      min-height: 1.4em;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .note.warn { color: var(--warn); }
+    .note.good { color: var(--good); }
+    .note.bad { color: var(--danger); }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>War Thunder RP grind</h1>
+      <p>Enter the research left on a vehicle and your usual battle yield. A premium or booster multiplier is optional and defaults to 1×.</p>
+    </header>
+
+    <form id="calc" autocomplete="off">
+      <label>
+        Target vehicle total RP
+        <input id="target" type="number" inputmode="numeric" min="0" step="1" value="380000" required>
+      </label>
+      <label>
+        RP already earned
+        <input id="earned" type="number" inputmode="numeric" min="0" step="1" value="0" required>
+      </label>
+      <label>
+        Average RP per battle
+        <input id="perBattle" type="number" inputmode="decimal" min="0" step="1" value="4500" required>
+        <p class="hint">Use the RP you actually get on this vehicle in a typical battle, before any extra multiplier you enter below.</p>
+      </label>
+      <label>
+        Premium / boost multiplier
+        <span>Optional. Blank means 1×.</span>
+        <input id="multiplier" type="number" inputmode="decimal" min="0" step="0.01" placeholder="1">
+      </label>
+    </form>
+
+    <section class="results" aria-live="polite">
+      <dl>
+        <div class="stat">
+          <dt>Remaining RP</dt>
+          <dd id="remaining">—</dd>
+        </div>
+        <div class="stat">
+          <dt>Effective RP per battle</dt>
+          <dd id="effective">—</dd>
+        </div>
+        <div class="stat primary">
+          <dt>Estimated battles</dt>
+          <dd id="battles">—</dd>
+        </div>
+      </dl>
+      <p id="note" class="note"></p>
+    </section>
+  </main>
+
+  <script>
+    const fields = {
+      target: document.getElementById("target"),
+      earned: document.getElementById("earned"),
+      perBattle: document.getElementById("perBattle"),
+      multiplier: document.getElementById("multiplier"),
+    };
+    const out = {
+      remaining: document.getElementById("remaining"),
+      effective: document.getElementById("effective"),
+      battles: document.getElementById("battles"),
+      note: document.getElementById("note"),
+    };
+
+    const nf = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
+    const nfRate = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+
+    function read(input) {
+      if (input.value.trim() === "") return null;
+      const n = Number(input.value);
+      return Number.isFinite(n) ? n : NaN;
+    }
+
+    function setNote(text, kind) {
+      out.note.textContent = text;
+      out.note.className = "note" + (kind ? " " + kind : "");
+    }
+
+    function update() {
+      const target = read(fields.target);
+      const earned = read(fields.earned);
+      const perBattle = read(fields.perBattle);
+      const rawMultiplier = read(fields.multiplier);
+      const multiplier = rawMultiplier === null ? 1 : rawMultiplier;
+
+      const required = [target, earned, perBattle];
+      if (required.some((n) => n === null || Number.isNaN(n)) || Number.isNaN(multiplier)) {
+        out.remaining.textContent = "—";
+        out.effective.textContent = "—";
+        out.battles.textContent = "—";
+        setNote("Enter the target RP, RP already earned, and average RP per battle.", "warn");
+        return;
+      }
+
+      if (target < 0 || earned < 0 || perBattle < 0 || multiplier < 0) {
+        out.remaining.textContent = "—";
+        out.effective.textContent = "—";
+        out.battles.textContent = "—";
+        setNote("RP values and the multiplier need to be zero or greater.", "bad");
+        return;
+      }
+
+      const remaining = Math.max(0, target - earned);
+      const effective = perBattle * multiplier;
+      out.remaining.textContent = nf.format(remaining);
+      out.effective.textContent = nfRate.format(effective);
+
+      if (remaining === 0) {
+        out.battles.textContent = "0";
+        setNote("Research on this vehicle is already covered.", "good");
+        return;
+      }
+
+      if (effective <= 0) {
+        out.battles.textContent = "—";
+        setNote("Average RP per battle and the multiplier both need to be above zero to estimate battles.", "warn");
+        return;
+      }
+
+      const battles = Math.ceil(remaining / effective);
+      out.battles.textContent = nf.format(battles);
+      setNote("Battles are rounded up, so the last one can finish the remaining RP.");
+    }
+
+    document.getElementById("calc").addEventListener("input", update);
+    update();
+  </script>
+</body>
+</html>
