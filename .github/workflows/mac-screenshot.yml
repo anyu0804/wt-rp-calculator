@@ -1,0 +1,23 @@
+name: mac-screenshot
+on: workflow_dispatch
+jobs:
+  shot:
+    runs-on: luxor-macos-26-half
+    steps:
+      - name: System info
+        run: |
+          sw_vers
+          system_profiler SPHardwareDataType | head -20
+      - name: Dress up the desktop a little
+        run: |
+          mkdir -p ~/Desktop/项目_文游 ~/Desktop/笔记 ~/Desktop/截图
+          touch ~/Desktop/TODO.md ~/Desktop/发票_2026.pdf
+          open -a Terminal || true
+          open -a Safari https://github.com/anyu0804 || true
+          sleep 8
+      - name: Screenshot
+        run: screencapture -x ~/desktop.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-desktop
+          path: ~/desktop.png
